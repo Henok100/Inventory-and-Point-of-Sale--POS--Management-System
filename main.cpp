@@ -52,6 +52,13 @@ std::string readLine(const std::string& prompt) {
     return line;
 }
 
+bool askYesNo(const std::string& prompt) {
+    std::string ans = readLine(prompt);
+    return !ans.empty() && (ans[0] == 'y' || ans[0] == 'Y');
+}
+
+
+
 void printMainMenu() {
     std::cout << "\n========================================\n"
               << "   INVENTORY & POS MANAGEMENT SYSTEM\n"
@@ -72,6 +79,140 @@ void printMainMenu() {
               << "========================================\n";
 }
 
+void handleAddProduct(Inventory& inventory) {
+    std::string id = readLine("Enter Product ID (e.g., P001): ");
+    std::string name = readLine("Enter Product Name: ");
+    double price = readDouble("Enter Price (ETB): ");
+    int qty = readInt("Enter Initial Quantity: ");
+
+    Product newProduct(id, name, price, qty);
+    if (price > 0.0 && qty >= 0 && inventory.addProduct(newProduct)) {
+        std::cout << "Product added successfully.\n";
+    } else {
+        std::cout << "Could not add product. Check that ID is unique/non-empty, "
+                  << "name is not empty, price > 0, and quantity >= 0.\n";
+    }
+}
+
+void handleSearchProduct(Inventory& inventory) {
+    while (true) {
+        std::cout << "\nSearch by:\n1. Product ID\n2. Name Keyword\n0. Return to Main Menu\n";
+        int mode = readInt("Choose search type: ");
+
+        if (mode == 1) {
+            std::string id = readLine("Enter Product ID: ");
+            Product* p = inventory.findProductById(id);
+            if (p != nullptr) {
+                p->displayInfo();
+            } else {
+                std::cout << "Product not found.\n";
+            }
+        } else if (mode == 2) {
+            std::string keyword = readLine("Enter name keyword: ");
+            std::vector<Product> matches = inventory.searchByName(keyword);
+            if (matches.empty()) {
+                std::cout << "No matching products found.\n";
+            } else {
+                for (const Product& p : matches) {
+                    p.displayInfo();
+                }
+            }
+        } else if (mode == 0) {
+            std::cout << "Returning to main menu.\n";
+            break;
+        } else {
+            std::cout << "Invalid search option.\n";
+        }
+    }
+}
+
+void handleUpdateProduct(Inventory& inventory) {
+    std::string id = readLine("Enter Product ID to update: ");
+    std::string newName = readLine("Enter New Name: ");
+    double newPrice = readDouble("Enter New Price (ETB): ");
+    int newQty = readInt("Enter New Quantity: ");
+
+    if (inventory.updateProduct(id, newName, newPrice, newQty)) {
+        std::cout << "Product updated successfully.\n";
+    } else {
+        std::cout << "Update failed. Verify Product ID exists and values are valid.\n";
+    }
+}
+
+void handleRemoveProduct(Inventory& inventory) {
+    std::string id = readLine("Enter Product ID to remove: ");
+    if (inventory.removeProduct(id)) {
+        std::cout << "Product removed from inventory.\n";
+    } else {
+        std::cout << "Product ID not found.\n";
+    }
+}
+
+void handleStockSummary(const Inventory& inventory) {
+    int threshold = readInt("Enter low-stock threshold (e.g., 3): ");
+    std::vector<Product> lowStock = inventory.getLowStockProducts(threshold);
+
+    std::cout << "\n--- Low-Stock Products (<= " << threshold << ") ---\n";
+    if (lowStock.empty()) {
+        std::cout << "No products at or below threshold.\n";
+    } else {
+        for (const Product& p : lowStock) {
+            p.displayInfo();
+        }
+    }
+    std::cout << "Total Inventory Stock Value: "
+              << inventory.calculateTotalStockValue() << " ETB\n";
+}
+
+void handleAddToCart(SalesManager& salesManager) {
+    while (true) {
+        std::string id = readLine("Enter Product ID to add to cart: ");
+        int qty = readInt("Enter quantity: ");
+
+        if (salesManager.addItemToCart(id, qty)) {
+            std::cout << "Added to current cart.\n";
+            salesManager.displayCurrentCart();
+            if (!askYesNo("Do you want to add another item? (y/n): ")) {
+                break;
+            }
+        } else {
+            std::cout << "Could not add item. Check ID, quantity (> 0), and available stock.\n";
+        }
+    }
+}
+
+void handleCartViewAndRemove(SalesManager& salesManager) {
+    salesManager.displayCurrentCart();
+    if (askYesNo("Remove an item from cart? (y/n): ")) {
+        std::string id = readLine("Enter Product ID to remove from cart: ");
+        int qty = readInt("Enter quantity to remove: ");
+        if (salesManager.removeItemFromCart(id, qty)) {
+            std::cout << "Cart updated.\n";
+        } else {
+            std::cout << "Item not found in cart or invalid quantity.\n";
+        }
+    }
+}
+
+void handleCheckout(SalesManager& salesManager, Inventory& inventory) {
+    std::string saveFile = readLine("Save receipt to text file? Enter filename or press Enter to skip: ");
+    if (salesManager.completeSale(true, saveFile)) {
+        inventory.saveToFile();
+        std::cout << "Sale completed and inventory saved.\n";
+    } else {
+        std::cout << "Checkout failed. Make sure your cart is not empty and stock is available.\n";
+    }
+}
+
+void handleSalesReport(const SalesManager& salesManager) {
+    std::string startDate = readLine("Enter Start Date (YYYY-MM-DD): ");
+    std::string endDate = readLine("Enter End Date (YYYY-MM-DD): ");
+    if (startDate > endDate) {
+        std::cout << "Warning: Start date is after end date; report may be empty.\n";
+    }
+    salesManager.generateSalesReport(startDate, endDate);
+}
+
 } // namespace
 
 int main() {
@@ -81,7 +222,6 @@ int main() {
     Inventory inventory(inventoryFile);
     SalesManager salesManager(inventory, transactionsFile, "Electronics Shop", "ETB");
 
-    // Load saved data on startup if files exist
     if (inventory.loadFromFile()) {
         std::cout << "Loaded existing inventory from '" << inventoryFile << "'.\n";
     } else {
@@ -98,159 +238,32 @@ int main() {
         int choice = readInt("Select an option: ");
 
         switch (choice) {
-            case 1: {
-                std::string id = readLine("Enter Product ID (e.g., P001): ");
-                std::string name = readLine("Enter Product Name: ");
-                double price = readDouble("Enter Price (ETB): ");
-                int qty = readInt("Enter Initial Quantity: ");
-
-                Product newProduct(id, name, price, qty);
-                if (price > 0.0 && qty >= 0 && inventory.addProduct(newProduct)) {
-                    std::cout << "Product added successfully.\n";
-                } else {
-                    std::cout << "Could not add product. Check that ID is unique/non-empty, "
-                              << "name is not empty, price > 0, and quantity >= 0.\n";
-                }
-                break;
-            }
-            case 2: {
+            case 1:  handleAddProduct(inventory); break;
+            case 2:
                 std::cout << "\n--- All Registered Products ---\n";
                 inventory.displayAllProducts();
                 break;
-            }
-            case 3: {
-                    while (true) {
-                        std::cout << "Search by:\n1. Product ID\n2. Name Keyword\n0. Return to Main Menu\n";
-                        int mode = readInt("Choose search type: ");
-                        if (mode == 1) {
-                            std::string id = readLine("Enter Product ID: ");
-                            Product* p = inventory.findProductById(id);
-                            if (p != nullptr) {
-                                p->displayInfo();
-                            } else {
-                                std::cout << "Product not found.\n";
-                            }
-                            // break;
-                        } else if (mode == 2) {
-                            std::string keyword = readLine("Enter name keyword: ");
-                            std::vector<Product> matches = inventory.searchByName(keyword);
-                            if (matches.empty()) {
-                                std::cout << "No matching products found.\n";
-                            } else {
-                                for (const Product& p : matches) {
-                                    p.displayInfo();
-                                }
-                            }
-                            // break;
-                        } else if(mode == 0) {
-                            std::cout << "Returning to main menu.\n";
-                            break;
-                        } else {
-                            std::cout << "Invalid search option.\n";
-                        }
-                                    }
-                break;
-        }
-            case 4: {
-                std::string id = readLine("Enter Product ID to update: ");
-                std::string newName = readLine("Enter New Name: ");
-                double newPrice = readDouble("Enter New Price (ETB): ");
-                int newQty = readInt("Enter New Quantity: ");
-
-                if (inventory.updateProduct(id, newName, newPrice, newQty)) {
-                    std::cout << "Product updated successfully.\n";
-                } else {
-                    std::cout << "Update failed. Verify Product ID exists and values are valid.\n";
-                }
-                break;
-            }
-            case 5: {
-                std::string id = readLine("Enter Product ID to remove: ");
-                if (inventory.removeProduct(id)) {
-                    std::cout << "Product removed from inventory.\n";
-                } else {
-                    std::cout << "Product ID not found.\n";
-                }
-                break;
-            }
-            case 6: {
-                int threshold = readInt("Enter low-stock threshold (e.g., 3): ");
-                std::vector<Product> lowStock = inventory.getLowStockProducts(threshold);
-                std::cout << "\n--- Low-Stock Products (<= " << threshold << ") ---\n";
-                if (lowStock.empty()) {
-                    std::cout << "No products at or below threshold.\n";
-                } else {
-                    for (const Product& p : lowStock) {
-                        p.displayInfo();
-                    }
-                }
-                std::cout << "Total Inventory Stock Value: "
-                          << inventory.calculateTotalStockValue() << " ETB\n";
-                break;
-            }
-            case 7: {
-                while (true) {
-                std::string id = readLine("Enter Product ID to add to cart: ");
-                int qty = readInt("Enter quantity: ");
-                if (salesManager.addItemToCart(id, qty)) {
-                    std::cout << "Added to current cart.\n";
-                    salesManager.displayCurrentCart();
-                std::string ans = readLine("Do you want to add another item? (y/n): ");
-                if (ans.empty() || (ans[0] != 'y' && ans[0] != 'Y')) {
-                        break;
-                    }
-                } else {
-                    std::cout << "Could not add item. Check ID, quantity (> 0), and available stock.\n";
-                }
-            }
-                break;
-            }
-            case 8: {
-                salesManager.displayCurrentCart();
-                std::string removeChoice = readLine("Remove an item from cart? (y/n): ");
-                if (!removeChoice.empty() && (removeChoice[0] == 'y' || removeChoice[0] == 'Y')) {
-                    std::string id = readLine("Enter Product ID to remove from cart: ");
-                    int qty = readInt("Enter quantity to remove: ");
-                    if (salesManager.removeItemFromCart(id, qty)) {
-                        std::cout << "Item removed from cart.\n";
-                    } else {
-                        std::cout << "Item not found in cart.\n";
-                    }
-                }
-                break;
-            }
-            case 9: {
-                std::string saveFile = readLine("Save receipt to text file? Enter filename or press Enter to skip: ");
-                if (salesManager.completeSale(true, saveFile)) {
-                    inventory.saveToFile();
-                    std::cout << "Sale completed and inventory saved.\n";
-                } else {
-                    std::cout << "Checkout failed. Make sure your cart is not empty and stock is available.\n";
-                }
-                break;
-            }
-            case 10: {
+            case 3:  handleSearchProduct(inventory); break;
+            case 4:  handleUpdateProduct(inventory); break;
+            case 5:  handleRemoveProduct(inventory); break;
+            case 6:  handleStockSummary(inventory); break;
+            case 7:  handleAddToCart(salesManager); break;
+            case 8:  handleCartViewAndRemove(salesManager); break;
+            case 9:  handleCheckout(salesManager, inventory); break;
+            case 10:
                 salesManager.cancelSale();
                 std::cout << "Current sale cancelled. Cart is now empty.\n";
                 break;
-            }
-            case 11: {
+            case 11:
                 salesManager.displayTransactionHistory();
                 break;
-            }
-            case 12: {
-                std::string startDate = readLine("Enter Start Date (YYYY-MM-DD): ");
-                std::string endDate = readLine("Enter End Date (YYYY-MM-DD): ");
-                salesManager.generateSalesReport(startDate, endDate);
-                break;
-            }
-            case 0: {
+            case 12: handleSalesReport(salesManager); break;
+            case 0:
                 inventory.saveToFile();
                 salesManager.saveTransactionsToFile();
                 std::cout << "Data saved. Goodbye!\n";
                 running = false;
                 break;
-            }
             default:
                 std::cout << "Unknown option. Please choose from the menu.\n";
                 break;
