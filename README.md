@@ -28,6 +28,3 @@ pos-inventory-system/
 │   ├── main_test_sales.cpp
 │   └── main_test_txn_receipt.cpp
 ├── build/              # Compiled object files and binaries
-└── data/               # Persisted inventory, transactions, and receipts
-    ├── inventory.txt
-    └── transactions.txt
