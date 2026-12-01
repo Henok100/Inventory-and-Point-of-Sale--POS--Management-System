@@ -7,14 +7,43 @@
 #include <sstream>
 
 namespace {
-    // Converts a string to lowercase for case-insensitive name search
-    std::string toLower(const std::string& text) {
-        std::string result = text;
-        std::transform(result.begin(), result.end(), result.begin(),
-                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-        return result;
+
+std::string toLower(const std::string& text) {
+    std::string result = text;
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return result;
+}
+
+bool parseProductLine(const std::string& line, Product& outProduct) {
+    if (line.empty()) {
+        return false;
+    }
+
+    std::stringstream ss(line);
+    std::string id, name, priceStr, qtyStr;
+
+    if (!(std::getline(ss, id, '|') &&
+          std::getline(ss, name, '|') &&
+          std::getline(ss, priceStr, '|') &&
+          std::getline(ss, qtyStr))) {
+        return false;
+    }
+
+    try {
+        double price = std::stod(priceStr);
+        int qty = std::stoi(qtyStr);
+        if (id.empty() || name.empty() || price <= 0.0 || qty < 0) {
+            return false;
+        }
+        outProduct = Product(id, name, price, qty);
+        return true;
+    } catch (...) {
+        return false;
     }
 }
+
+} // namespace
 
 Inventory::Inventory(const std::string& filePath)
     : dataFilePath(filePath) {}
@@ -29,7 +58,6 @@ int Inventory::findIndexById(const std::string& id) const {
 }
 
 bool Inventory::addProduct(const Product& product) {
-    // Reject empty IDs or duplicate IDs
     if (product.getID().empty() || findIndexById(product.getID()) != -1) {
         return false;
     }
@@ -44,15 +72,14 @@ bool Inventory::updateProduct(const std::string& id, const std::string& newName,
         return false;
     }
 
-    // Validate before applying so we don't leave partial updates on bad input
+    // Pre-validate so invalid inputs never leave a partially updated product
     if (newName.empty() || newPrice <= 0.0 || newQuantity < 0) {
         return false;
     }
 
-    item->updateName(newName);
-    item->updatePrice(newPrice);
-    item->updateQuantity(newQuantity);
-    return true;
+    return item->updateName(newName) &&
+           item->updatePrice(newPrice) &&
+           item->updateQuantity(newQuantity);
 }
 
 bool Inventory::removeProduct(const std::string& id) {
@@ -64,7 +91,7 @@ bool Inventory::removeProduct(const std::string& id) {
     return true;
 }
 
-Product* Inventory::findProductById(const std::string& id) {
+const Product* Inventory::findProductById(const std::string& id) const {
     int index = findIndexById(id);
     if (index == -1) {
         return nullptr;
@@ -72,12 +99,8 @@ Product* Inventory::findProductById(const std::string& id) {
     return &products[static_cast<size_t>(index)];
 }
 
-const Product* Inventory::findProductById(const std::string& id) const {
-    int index = findIndexById(id);
-    if (index == -1) {
-        return nullptr;
-    }
-    return &products[static_cast<size_t>(index)];
+Product* Inventory::findProductById(const std::string& id) {
+    return const_cast<Product*>(static_cast<const Inventory&>(*this).findProductById(id));
 }
 
 std::vector<Product> Inventory::searchByName(const std::string& keyword) const {
@@ -161,27 +184,9 @@ bool Inventory::loadFromFile() {
     std::string line;
 
     while (std::getline(inFile, line)) {
-        if (line.empty()) {
-            continue;
-        }
-
-        std::stringstream ss(line);
-        std::string id, name, priceStr, qtyStr;
-
-        if (std::getline(ss, id, '|') &&
-            std::getline(ss, name, '|') &&
-            std::getline(ss, priceStr, '|') &&
-            std::getline(ss, qtyStr)) {
-            try {
-                double price = std::stod(priceStr);
-                int qty = std::stoi(qtyStr);
-                Product p(id, name, price, qty);
-                if (!id.empty() && !name.empty() && price > 0.0 && qty >= 0) {
-                    loadedProducts.push_back(p);
-                }
-            } catch (...) {
-                // Skip malformed lines safely
-            }
+        Product parsed("", "", 0.01, 0);
+        if (parseProductLine(line, parsed)) {
+            loadedProducts.push_back(parsed);
         }
     }
 

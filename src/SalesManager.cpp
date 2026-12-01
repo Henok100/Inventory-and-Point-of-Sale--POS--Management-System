@@ -5,6 +5,79 @@
 #include <iostream>
 #include <sstream>
 
+namespace {
+
+bool parseCartItemToken(const std::string& token, CartItem& outItem) {
+    std::stringstream itemStream(token);
+    std::string pId, pName, priceStr, qtyStr;
+
+    if (!(std::getline(itemStream, pId, ';') &&
+          std::getline(itemStream, pName, ';') &&
+          std::getline(itemStream, priceStr, ';') &&
+          std::getline(itemStream, qtyStr))) {
+        return false;
+    }
+
+    try {
+        double price = std::stod(priceStr);
+        int qty = std::stoi(qtyStr);
+        if (pId.empty() || pName.empty() || price <= 0.0 || qty <= 0) {
+            return false;
+        }
+
+        outItem.productId = pId;
+        outItem.productName = pName;
+        outItem.unitPrice = price;
+        outItem.quantity = qty;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parseTransactionLine(const std::string& line, Transaction& outTxn) {
+    if (line.empty()) {
+        return false;
+    }
+
+    std::stringstream ss(line);
+    std::string tag, idStr, timestamp, countStr;
+
+    if (!std::getline(ss, tag, '|') || tag != "TXN" ||
+        !std::getline(ss, idStr, '|') ||
+        !std::getline(ss, timestamp, '|') ||
+        !std::getline(ss, countStr, '|')) {
+        return false;
+    }
+
+    try {
+        int id = std::stoi(idStr);
+        size_t itemCount = static_cast<size_t>(std::stoul(countStr));
+        std::vector<CartItem> parsedItems;
+        parsedItems.reserve(itemCount);
+
+        for (size_t i = 0; i < itemCount; ++i) {
+            std::string itemToken;
+            CartItem item;
+            if (!std::getline(ss, itemToken, '|') || !parseCartItemToken(itemToken, item)) {
+                return false;
+            }
+            parsedItems.push_back(item);
+        }
+
+        if (parsedItems.empty()) {
+            return false;
+        }
+
+        outTxn = Transaction(id, timestamp, parsedItems);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+} // namespace
+
 SalesManager::SalesManager(Inventory& inv,
                            const std::string& filePath,
                            const std::string& shopName,
@@ -57,10 +130,10 @@ bool SalesManager::addItemToCart(const std::string& productId, int quantity) {
     }
 
     if (existingIndex != -1) {
-        currentCart[static_cast<size_t>(existingIndex)].quantity = totalRequested;
-        // Refresh latest price/name snapshot while in cart
-        currentCart[static_cast<size_t>(existingIndex)].productName = product->getName();
-        currentCart[static_cast<size_t>(existingIndex)].unitPrice = product->getPrice();
+        CartItem& existing = currentCart[static_cast<size_t>(existingIndex)];
+        existing.quantity = totalRequested;
+        existing.productName = product->getName();
+        existing.unitPrice = product->getPrice();
     } else {
         CartItem item;
         item.productId = product->getID();
@@ -79,14 +152,15 @@ bool SalesManager::removeItemFromCart(const std::string& productId, int quantity
         return false;
     }
 
-    if (quantity <= 0 || quantity > currentCart[index].quantity) {
-    return false;
+    size_t idx = static_cast<size_t>(index);
+    if (quantity <= 0 || quantity > currentCart[idx].quantity) {
+        return false;
     }
 
-    if (quantity == currentCart[index].quantity) {
-    currentCart.erase(currentCart.begin() + index);
+    if (quantity == currentCart[idx].quantity) {
+        currentCart.erase(currentCart.begin() + index);
     } else {
-        currentCart[index].quantity -= quantity;
+        currentCart[idx].quantity -= quantity;
     }
     return true;
 }
@@ -125,7 +199,7 @@ bool SalesManager::completeSale(bool printReceipt, const std::string& receiptFil
         return false;
     }
 
-    // 1. Re-verify availability for every item before changing stock
+    // 1. Verify stock for all cart items before deducting anything
     for (const CartItem& item : currentCart) {
         if (!inventory.hasSufficientStock(item.productId, item.quantity)) {
             return false;
@@ -139,11 +213,11 @@ bool SalesManager::completeSale(bool printReceipt, const std::string& receiptFil
         }
     }
 
-    // 3. Create & store permanent Transaction record
+    // 3. Record completed Transaction
     Transaction completedTxn(nextTransactionId++, getCurrentTimestamp(), currentCart);
     transactions.push_back(completedTxn);
 
-    // 4. Present receipt
+    // 4. Display / save receipt
     if (printReceipt) {
         std::cout << '\n';
         receiptPrinter.printToConsole(completedTxn);
@@ -152,7 +226,7 @@ bool SalesManager::completeSale(bool printReceipt, const std::string& receiptFil
         receiptPrinter.saveToTextFile(completedTxn, receiptFilePath);
     }
 
-    // 5. Clear active cart and persist transaction history
+    // 5. Reset cart and save history
     currentCart.clear();
     saveTransactionsToFile();
     return true;
@@ -201,7 +275,6 @@ bool SalesManager::saveTransactionsToFile() const {
         return false;
     }
 
-    // Format per line: TXN|<id>|<timestamp>|<itemCount>|<id1;name1;price1;qty1>|...
     for (const Transaction& txn : transactions) {
         const auto& txnItems = txn.getItems();
         outFile << "TXN|" << txn.getTransactionId() << '|'
@@ -230,59 +303,12 @@ bool SalesManager::loadTransactionsFromFile() {
     std::string line;
 
     while (std::getline(inFile, line)) {
-        if (line.empty()) {
-            continue;
-        }
-
-        std::stringstream ss(line);
-        std::string tag, idStr, timestamp, countStr;
-
-        if (!std::getline(ss, tag, '|') || tag != "TXN" ||
-            !std::getline(ss, idStr, '|') ||
-            !std::getline(ss, timestamp, '|') ||
-            !std::getline(ss, countStr, '|')) {
-            continue;
-        }
-
-        try {
-            int id = std::stoi(idStr);
-            size_t itemCount = static_cast<size_t>(std::stoul(countStr));
-            std::vector<CartItem> parsedItems;
-            bool ok = true;
-
-            for (size_t i = 0; i < itemCount; ++i) {
-                std::string itemToken;
-                if (!std::getline(ss, itemToken, '|')) {
-                    ok = false;
-                    break;
-                }
-
-                std::stringstream itemStream(itemToken);
-                std::string pId, pName, priceStr, qtyStr;
-                if (std::getline(itemStream, pId, ';') &&
-                    std::getline(itemStream, pName, ';') &&
-                    std::getline(itemStream, priceStr, ';') &&
-                    std::getline(itemStream, qtyStr)) {
-                    CartItem item;
-                    item.productId = pId;
-                    item.productName = pName;
-                    item.unitPrice = std::stod(priceStr);
-                    item.quantity = std::stoi(qtyStr);
-                    parsedItems.push_back(item);
-                } else {
-                    ok = false;
-                    break;
-                }
+        Transaction txn(0, "", {});
+        if (parseTransactionLine(line, txn)) {
+            if (txn.getTransactionId() > highestId) {
+                highestId = txn.getTransactionId();
             }
-
-            if (ok && !parsedItems.empty()) {
-                loadedTxns.emplace_back(id, timestamp, parsedItems);
-                if (id > highestId) {
-                    highestId = id;
-                }
-            }
-        } catch (...) {
-            // Skip malformed lines safely
+            loadedTxns.push_back(txn);
         }
     }
 

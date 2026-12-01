@@ -3,13 +3,15 @@
 #include <iostream>
 
 Product::Product(const std::string& id, const std::string& name, double price, int quantity)
-    : id(id), name(name), price(0.0), quantity(0) {
-    // Reuse our validation logic so invalid initial values are safely handled
+    : id(id), name("Unnamed Product"), price(0.01), quantity(0) {
+    if (!updateName(name)) {
+        this->name = "Unnamed Product";
+    }
     if (!updatePrice(price)) {
-        this->price = 0.01; // Safe fallback if someone passes <= 0
+        this->price = 0.01;
     }
     if (!updateQuantity(quantity)) {
-        this->quantity = 0; // Safe fallback if someone passes < 0
+        this->quantity = 0;
     }
 }
 
@@ -38,7 +40,6 @@ bool Product::updateName(const std::string& newName) {
 }
 
 bool Product::updatePrice(double newPrice) {
-    // Rule from requirements: Product price must be greater than zero
     if (newPrice <= 0.0) {
         return false;
     }
@@ -47,7 +48,6 @@ bool Product::updatePrice(double newPrice) {
 }
 
 bool Product::updateQuantity(int newQuantity) {
-    // Rule from requirements: Product quantity cannot be negative
     if (newQuantity < 0) {
         return false;
     }
@@ -72,8 +72,10 @@ bool Product::increaseStock(int amount) {
 }
 
 void Product::displayInfo() const {
+    std::ios_base::fmtflags originalFlags = std::cout.flags();
     std::cout << "ID: " << id
               << " | Name: " << name
               << " | Price: " << std::fixed << std::setprecision(2) << price << " ETB"
               << " | Stock: " << quantity << '\n';
+    std::cout.flags(originalFlags);
 }
