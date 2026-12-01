@@ -1,0 +1,12 @@
+P001|Samsung 24-inch Monitor|12500.00|10
+P002|Dell 22-inch Monitor|9800.00|7
+P003|Logitech Wireless Keyboard|1800.00|15
+P004|HP USB Keyboard|950.00|20
+P005|Logitech Wireless Mouse|750.00|25
+P006|HP Laser Printer|18500.00|4
+P007|TP-Link Wi-Fi Router|3200.00|12
+P008|Kingston 256GB USB Flash Drive|1100.00|30
+P009|Samsung 1TB SSD|7200.00|8
+P010|HDMI Cable 2m|350.00|40
+P011|APC 650VA UPS|8900.00|3
+P012|Laptop Stand|1250.00|0

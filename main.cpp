@@ -10,15 +10,24 @@ namespace {
 
 int readInt(const std::string& prompt) {
     int value = 0;
+
     while (true) {
         std::cout << prompt;
+
         if (std::cin >> value) {
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            return value;
+
+            if (value >= 0) {
+                return value;
+            }
+
+            std::cout << "Invalid input. Please enter a non-negative integer.\n";
         }
-        std::cout << "Invalid input. Please enter a whole number.\n";
-        std::cin.clear();
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        else {
+            std::cout << "Invalid input. Please enter a whole number.\n";
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        }
     }
 }
 
@@ -110,31 +119,38 @@ int main() {
                 break;
             }
             case 3: {
-                std::cout << "Search by:\n1. Product ID\n2. Name Keyword\n";
-                int mode = readInt("Choose search type: ");
-                if (mode == 1) {
-                    std::string id = readLine("Enter Product ID: ");
-                    Product* p = inventory.findProductById(id);
-                    if (p != nullptr) {
-                        p->displayInfo();
-                    } else {
-                        std::cout << "Product not found.\n";
-                    }
-                } else if (mode == 2) {
-                    std::string keyword = readLine("Enter name keyword: ");
-                    std::vector<Product> matches = inventory.searchByName(keyword);
-                    if (matches.empty()) {
-                        std::cout << "No matching products found.\n";
-                    } else {
-                        for (const Product& p : matches) {
-                            p.displayInfo();
+                    while (true) {
+                        std::cout << "Search by:\n1. Product ID\n2. Name Keyword\n0. Return to Main Menu\n";
+                        int mode = readInt("Choose search type: ");
+                        if (mode == 1) {
+                            std::string id = readLine("Enter Product ID: ");
+                            Product* p = inventory.findProductById(id);
+                            if (p != nullptr) {
+                                p->displayInfo();
+                            } else {
+                                std::cout << "Product not found.\n";
+                            }
+                            // break;
+                        } else if (mode == 2) {
+                            std::string keyword = readLine("Enter name keyword: ");
+                            std::vector<Product> matches = inventory.searchByName(keyword);
+                            if (matches.empty()) {
+                                std::cout << "No matching products found.\n";
+                            } else {
+                                for (const Product& p : matches) {
+                                    p.displayInfo();
+                                }
+                            }
+                            // break;
+                        } else if(mode == 0) {
+                            std::cout << "Returning to main menu.\n";
+                            break;
+                        } else {
+                            std::cout << "Invalid search option.\n";
                         }
-                    }
-                } else {
-                    std::cout << "Invalid search option.\n";
-                }
+                                    }
                 break;
-            }
+        }
             case 4: {
                 std::string id = readLine("Enter Product ID to update: ");
                 std::string newName = readLine("Enter New Name: ");
@@ -173,14 +189,20 @@ int main() {
                 break;
             }
             case 7: {
+                while (true) {
                 std::string id = readLine("Enter Product ID to add to cart: ");
                 int qty = readInt("Enter quantity: ");
                 if (salesManager.addItemToCart(id, qty)) {
                     std::cout << "Added to current cart.\n";
                     salesManager.displayCurrentCart();
+                std::string ans = readLine("Do you want to add another item? (y/n): ");
+                if (ans.empty() || (ans[0] != 'y' && ans[0] != 'Y')) {
+                        break;
+                    }
                 } else {
                     std::cout << "Could not add item. Check ID, quantity (> 0), and available stock.\n";
                 }
+            }
                 break;
             }
             case 8: {
@@ -188,7 +210,8 @@ int main() {
                 std::string removeChoice = readLine("Remove an item from cart? (y/n): ");
                 if (!removeChoice.empty() && (removeChoice[0] == 'y' || removeChoice[0] == 'Y')) {
                     std::string id = readLine("Enter Product ID to remove from cart: ");
-                    if (salesManager.removeItemFromCart(id)) {
+                    int qty = readInt("Enter quantity to remove: ");
+                    if (salesManager.removeItemFromCart(id, qty)) {
                         std::cout << "Item removed from cart.\n";
                     } else {
                         std::cout << "Item not found in cart.\n";

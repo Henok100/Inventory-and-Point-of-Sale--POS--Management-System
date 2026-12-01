@@ -28,7 +28,7 @@ public:
 
     // Active cart operations (POS-01, POS-02, POS-03, POS-08, POS-09)
     bool addItemToCart(const std::string& productId, int quantity);
-    bool removeItemFromCart(const std::string& productId);
+    bool removeItemFromCart(const std::string& productId, int quantity);
     double calculateCartTotal() const;
     void displayCurrentCart() const;
     void cancelSale();

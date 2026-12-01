@@ -73,12 +73,21 @@ bool SalesManager::addItemToCart(const std::string& productId, int quantity) {
     return true;
 }
 
-bool SalesManager::removeItemFromCart(const std::string& productId) {
+bool SalesManager::removeItemFromCart(const std::string& productId, int quantity) {
     int index = findCartItemIndex(productId);
     if (index == -1) {
         return false;
     }
+
+    if (quantity <= 0 || quantity > currentCart[index].quantity) {
+    return false;
+    }
+
+    if (quantity == currentCart[index].quantity) {
     currentCart.erase(currentCart.begin() + index);
+    } else {
+        currentCart[index].quantity -= quantity;
+    }
     return true;
 }
 
